@@ -45,7 +45,7 @@ jobs:
       - name: Write ephemeral configuration.json
         run: |
           cat > configuration.json <<EOF
-          {"github_token": "${{ secrets.GITHUB_TOKEN }}", "repos": "dbt-labs/dbt-core"}
+          {"github_token": "${{ secrets.GITHUB_TOKEN }}", "repos": "octocat/Hello-World,octocat/Spoon-Knife"}
           EOF
 
       - name: Run fivetran debug against the real GitHub API

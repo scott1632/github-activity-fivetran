@@ -1,4 +1,4 @@
 {
   "github_token": "ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-  "repos": "dbt-labs/dbt-core,databricks/databricks-sdk-py"
+  "repos": "octocat/Hello-World,octocat/Spoon-Knife"
 }

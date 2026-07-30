@@ -24,7 +24,7 @@ flowchart LR
 | `pull_requests` | one row per PR number     | incremental client-side (see design notes) — includes cycle-time inputs |
 | `issues`        | one row per issue number  | excludes PRs, which GitHub's `/issues` endpoint also returns            |
 
-The repo list is configurable (`configuration.json`, `repos` key — a comma-separated string, since Fivetran configuration values must be flat strings). It defaults to a couple of well-known public repos so the connector runs out of the box; swapping in this portfolio's own repos once they're pushed to GitHub is a one-line config change.
+The repo list is configurable (`configuration.json`, `repos` key — a comma-separated string, since Fivetran configuration values must be flat strings). It defaults to `octocat/Hello-World,octocat/Spoon-Knife` — GitHub's own tiny demo repos, chosen deliberately so a first `fivetran debug` finishes in seconds rather than walking a large repo's full history (see the note on repo choice further down). Swapping in this portfolio's own repos once they're pushed to GitHub, or any larger repo you actually want activity data for, is a one-line config change.
 
 Fivetran automatically adds `_fivetran_synced` / `_fivetran_deleted` to every table it lands — `github-activity-dbt-databricks` uses `_fivetran_synced` as both its incremental-model watermark and its `dbt source freshness` field, so the two repos are linked by more than just a README cross-reference.
 
@@ -60,7 +60,7 @@ print(con.sql('select repo_name, count(*) from tester.pull_requests group by 1')
 
 or with the `duckdb` CLI: `duckdb files/warehouse.db`, then `select * from tester.commits limit 10;`.
 
-Run against the default repo list, this actually landed **11,442 commits**, **7,378 pull requests**, and **9,068 issues** across `dbt-labs/dbt-core` and `databricks/databricks-sdk-py` — confirmed by querying the sandbox after a real sync, not just asserted. (`dbt-core`'s full history alone accounts for most of that; see the note on repo choice below.)
+Run once against `dbt-labs/dbt-core` and `databricks/databricks-sdk-py` (an earlier, larger default repo list — see the note on repo choice below), this actually landed **11,442 commits**, **7,378 pull requests**, and **9,068 issues** — confirmed by querying the sandbox after a real sync, not just asserted. The current default repos (`octocat/Hello-World`, `octocat/Spoon-Knife`) will land a handful of rows in each table instead, in a couple of seconds.
 
 ## Deploying for real (Fivetran → Databricks)
 
@@ -89,7 +89,7 @@ Run against the default repo list, this actually landed **11,442 commits**, **7,
 
 (Steps 1-4 are documented from Fivetran's CLI/docs, not verified against a live Fivetran account while building this repo — `fivetran debug`'s local sandbox was verified end-to-end for real, `fivetran deploy` wasn't. If something here doesn't match what you see, trust the Fivetran dashboard over this README.)
 
-**Why `dbt-labs/dbt-core` is a mixed bag as a default repo.** It proves the connector handles pagination and rate limits against a genuinely large, real-world repo (11k+ commits, 7k+ PRs) rather than a toy example, but a first sync with no `since` cutoff has to walk that entire history before finishing, which can take several minutes and burn a meaningful chunk of an hourly rate limit. If you want a fast first run, swap in a smaller repo in `configuration.json`'s `repos` field.
+**Why the default repos changed from `dbt-labs/dbt-core` to `octocat/Hello-World`/`octocat/Spoon-Knife`.** `dbt-core` proved the connector handles pagination and rate limits against a genuinely large, real-world repo (11k+ commits, 7k+ PRs), rather than a toy example, but that's the wrong tradeoff for a *default*: a first sync with no `since` cutoff has to walk that entire history before finishing, which took several minutes and burned a meaningful chunk of an hourly rate limit — surfaced when it looked indistinguishable from a hang while testing this repo for real. GitHub's own tiny demo repos finish in seconds and still exercise every code path; point `configuration.json`'s `repos` field at something like `dbt-labs/dbt-core` deliberately when you want to see the connector handle real volume.
 
 ## Design notes
 
