@@ -67,10 +67,11 @@ Run once against `dbt-labs/dbt-core` and `databricks/databricks-sdk-py` (an earl
 `fivetran debug`'s sandbox never touches a real warehouse. To actually land data in Databricks:
 
 1. **Add a Databricks destination in Fivetran**: sign up at fivetran.com (free tier is enough), then add a destination with your workspace hostname, a SQL warehouse HTTP path, a personal access token, and catalog `main`.
-2. **Get a Fivetran API key**: from the dashboard's account/API settings.
+2. **Get a Fivetran API key**: from the dashboard's account/API settings, generate an API key + secret. Fivetran hands you back one **combined, already base64-encoded `{key}:{secret}` string** — that whole string is what `--api-key` expects. Copying just the raw key (without the secret folded in) produces a bare `Forbidden` on upload with no other hint of what's wrong, confirmed the hard way.
 3. **Deploy this connector**, from this repo:
    ```bash
-   fivetran deploy --api-key <FIVETRAN_API_KEY> --destination <destination-name> --connection github_activity_raw --configuration configuration.json
+   export FIVETRAN_API_KEY=<the combined base64 string from the dashboard>
+   fivetran deploy --api-key $FIVETRAN_API_KEY --destination <destination-name> --connection github_activity_raw --configuration configuration.json
    ```
    `--connection` *is* the destination schema name (Fivetran's own CLI help calls it "Connection name (aka 'destination schema')") — there's no separate prompt for it, and it must be `github_activity_raw` to match what `github-activity-dbt-databricks/models/staging/sources.yml` expects. It also has stricter naming rules than a repo/table name: lowercase letters, digits, and underscores only — no hyphens, no uppercase (confirmed the hard way: `github-activity` was rejected outright with `SEVERE: Connection name ... is invalid`).
 4. **Trigger a sync** from the Fivetran dashboard.
