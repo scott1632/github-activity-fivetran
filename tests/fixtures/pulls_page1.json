@@ -1,0 +1,32 @@
+[
+  {
+    "number": 12,
+    "title": "Add retry/backoff to GitHubClient",
+    "state": "closed",
+    "user": {"login": "adalovelace"},
+    "created_at": "2026-07-18T12:00:00Z",
+    "updated_at": "2026-07-22T16:00:00Z",
+    "merged_at": "2026-07-22T16:00:00Z",
+    "closed_at": "2026-07-22T16:00:00Z"
+  },
+  {
+    "number": 11,
+    "title": "Draft: client-side PR incremental cursor",
+    "state": "open",
+    "user": {"login": "gracehopper"},
+    "created_at": "2026-07-15T09:00:00Z",
+    "updated_at": "2026-07-19T11:00:00Z",
+    "merged_at": null,
+    "closed_at": null
+  },
+  {
+    "number": 10,
+    "title": "Initial connector scaffold",
+    "state": "closed",
+    "user": {"login": "alanturing"},
+    "created_at": "2026-07-10T09:00:00Z",
+    "updated_at": "2026-07-12T09:00:00Z",
+    "merged_at": "2026-07-12T09:00:00Z",
+    "closed_at": "2026-07-12T09:00:00Z"
+  }
+]

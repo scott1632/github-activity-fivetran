@@ -1,0 +1,10 @@
+[
+  {
+    "sha": "ccc333",
+    "commit": {
+      "author": {"name": "Alan Turing", "email": "alan@example.com", "date": "2026-07-22T08:15:00Z"},
+      "message": "Add rate-limit backoff"
+    },
+    "author": {"login": "alanturing"}
+  }
+]

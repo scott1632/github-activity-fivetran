@@ -1,0 +1,21 @@
+[
+  {
+    "number": 12,
+    "title": "Add retry/backoff to GitHubClient",
+    "state": "closed",
+    "user": {"login": "adalovelace"},
+    "created_at": "2026-07-18T12:00:00Z",
+    "updated_at": "2026-07-22T16:00:00Z",
+    "closed_at": "2026-07-22T16:00:00Z",
+    "pull_request": {"url": "https://api.github.com/repos/acme/widgets/pulls/12"}
+  },
+  {
+    "number": 7,
+    "title": "Rate-limit handling occasionally sleeps too long",
+    "state": "open",
+    "user": {"login": "gracehopper"},
+    "created_at": "2026-07-14T09:00:00Z",
+    "updated_at": "2026-07-20T09:00:00Z",
+    "closed_at": null
+  }
+]

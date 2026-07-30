@@ -1,0 +1,18 @@
+[
+  {
+    "sha": "aaa111",
+    "commit": {
+      "author": {"name": "Ada Lovelace", "email": "ada@example.com", "date": "2026-07-20T10:00:00Z"},
+      "message": "Add incremental cursor to sync"
+    },
+    "author": {"login": "adalovelace"}
+  },
+  {
+    "sha": "bbb222",
+    "commit": {
+      "author": {"name": "Grace Hopper", "email": "grace@example.com", "date": "2026-07-21T09:30:00Z"},
+      "message": "Fix pagination off-by-one"
+    },
+    "author": {"login": "gracehopper"}
+  }
+]

@@ -1,0 +1,8 @@
+{
+  "full_name": "acme/widgets",
+  "description": "Synthetic fixture repo used only in tests",
+  "default_branch": "main",
+  "visibility": "public",
+  "stargazers_count": 42,
+  "topics": ["python", "data-engineering"]
+}
