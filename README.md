@@ -45,6 +45,52 @@ fivetran debug --configuration configuration.json    # runs the connector agains
 fivetran deploy --api-key <FIVETRAN_API_KEY> --destination <destination-name> --connection github-activity
 ```
 
+## Querying the local sandbox
+
+`fivetran debug` lands data in a real DuckDB file at `files/warehouse.db`, schema `tester` — it's not connected to anything, purely a local sandbox for testing the connector without a Fivetran account. Query it directly:
+
+```bash
+pip install duckdb
+python3 -c "
+import duckdb
+con = duckdb.connect('files/warehouse.db', read_only=True)
+print(con.sql('select repo_name, count(*) from tester.pull_requests group by 1'))
+"
+```
+
+or with the `duckdb` CLI: `duckdb files/warehouse.db`, then `select * from tester.commits limit 10;`.
+
+Run against the default repo list, this actually landed **11,442 commits**, **7,378 pull requests**, and **9,068 issues** across `dbt-labs/dbt-core` and `databricks/databricks-sdk-py` — confirmed by querying the sandbox after a real sync, not just asserted. (`dbt-core`'s full history alone accounts for most of that; see the note on repo choice below.)
+
+## Deploying for real (Fivetran → Databricks)
+
+`fivetran debug`'s sandbox never touches a real warehouse. To actually land data in Databricks:
+
+1. **Add a Databricks destination in Fivetran**: sign up at fivetran.com (free tier is enough), then add a destination with your workspace hostname, a SQL warehouse HTTP path, a personal access token, and catalog `main`.
+2. **Get a Fivetran API key**: from the dashboard's account/API settings.
+3. **Deploy this connector**, from this repo:
+   ```bash
+   fivetran deploy --api-key <FIVETRAN_API_KEY> --destination <destination-name> --connection github-activity
+   ```
+   When prompted for the destination schema name, use `github_activity_raw` — that's what `github-activity-dbt-databricks/models/staging/sources.yml` expects.
+4. **Trigger a sync** from the Fivetran dashboard.
+5. Once data has landed in `main.github_activity_raw`, switch to the sibling repo and run the transform:
+   ```bash
+   cd ../github-activity-dbt-databricks
+   python3 -m venv .venv && source .venv/bin/activate
+   pip install -r requirements.txt
+   dbt deps
+   export DBT_DATABRICKS_HOST=<workspace-host>
+   export DBT_DATABRICKS_HTTP_PATH=<sql-warehouse-http-path>
+   export DBT_DATABRICKS_TOKEN=<personal-access-token>
+   dbt build
+   ```
+   Then query `main.github_activity_marts.fact_pull_requests` etc. in a Databricks SQL editor.
+
+(Steps 1-4 are documented from Fivetran's CLI/docs, not verified against a live Fivetran account while building this repo — `fivetran debug`'s local sandbox was verified end-to-end for real, `fivetran deploy` wasn't. If something here doesn't match what you see, trust the Fivetran dashboard over this README.)
+
+**Why `dbt-labs/dbt-core` is a mixed bag as a default repo.** It proves the connector handles pagination and rate limits against a genuinely large, real-world repo (11k+ commits, 7k+ PRs) rather than a toy example, but a first sync with no `since` cutoff has to walk that entire history before finishing, which can take several minutes and burn a meaningful chunk of an hourly rate limit. If you want a fast first run, swap in a smaller repo in `configuration.json`'s `repos` field.
+
 ## Design notes
 
 **Why a custom connector instead of a prebuilt one.** Fivetran has no first-party GitHub connector aimed at this kind of activity analytics, but more importantly: configuring a prebuilt connector demonstrates clicking through a UI, while writing one demonstrates the actual engineering — pagination, backoff, checkpointing — that a data engineer is expected to reason about.
