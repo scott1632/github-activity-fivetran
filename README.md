@@ -42,7 +42,7 @@ fivetran debug --configuration configuration.json    # runs the connector agains
 `fivetran debug` (installed by `fivetran-connector-sdk`) loads `configuration.json` automatically, spins up the connector as a local gRPC server, and runs it through Fivetran's own Java-based tester against a local DuckDB-backed destination — no live Fivetran account needed, and no separate Java install either (the tester bundles its own JRE, downloaded once from `fivetran/fivetran_sdk_tools` releases on first run). This is the same thing CI does. Deploying for real is a separate, manual step:
 
 ```bash
-fivetran deploy --api-key <FIVETRAN_API_KEY> --destination <destination-name> --connection github-activity
+fivetran deploy --api-key <FIVETRAN_API_KEY> --destination <destination-name> --connection github_activity_raw --configuration configuration.json
 ```
 
 ## Querying the local sandbox
@@ -70,9 +70,9 @@ Run once against `dbt-labs/dbt-core` and `databricks/databricks-sdk-py` (an earl
 2. **Get a Fivetran API key**: from the dashboard's account/API settings.
 3. **Deploy this connector**, from this repo:
    ```bash
-   fivetran deploy --api-key <FIVETRAN_API_KEY> --destination <destination-name> --connection github-activity
+   fivetran deploy --api-key <FIVETRAN_API_KEY> --destination <destination-name> --connection github_activity_raw --configuration configuration.json
    ```
-   When prompted for the destination schema name, use `github_activity_raw` — that's what `github-activity-dbt-databricks/models/staging/sources.yml` expects.
+   `--connection` *is* the destination schema name (Fivetran's own CLI help calls it "Connection name (aka 'destination schema')") — there's no separate prompt for it, and it must be `github_activity_raw` to match what `github-activity-dbt-databricks/models/staging/sources.yml` expects. It also has stricter naming rules than a repo/table name: lowercase letters, digits, and underscores only — no hyphens, no uppercase (confirmed the hard way: `github-activity` was rejected outright with `SEVERE: Connection name ... is invalid`).
 4. **Trigger a sync** from the Fivetran dashboard.
 5. Once data has landed in `main.github_activity_raw`, switch to the sibling repo and run the transform:
    ```bash
