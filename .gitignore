@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Fivetran local debug state
+files/
+warehouse.db
+state.json
+
+# Real config with a live token -- never commit this
+configuration.json
+
+# OS
+.DS_Store
