@@ -31,10 +31,13 @@ Fivetran automatically adds `_fivetran_synced` / `_fivetran_deleted` to every ta
 ## Quick start
 
 ```bash
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
 cp configuration.json.example configuration.json   # fill in a GitHub PAT
 fivetran debug --configuration configuration.json    # runs the connector against a local simulated destination
 ```
+
+(The venv isn't optional on Debian/Ubuntu-based systems — `pip install` at the system level fails with `error: externally-managed-environment`, PEP 668's guard against clobbering OS-managed Python packages.)
 
 `fivetran debug` (installed by `fivetran-connector-sdk`) loads `configuration.json` automatically, spins up the connector as a local gRPC server, and runs it through Fivetran's own Java-based tester against a local DuckDB-backed destination — no live Fivetran account needed, and no separate Java install either (the tester bundles its own JRE, downloaded once from `fivetran/fivetran_sdk_tools` releases on first run). This is the same thing CI does. Deploying for real is a separate, manual step:
 
