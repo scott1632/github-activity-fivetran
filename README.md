@@ -1,1 +1,73 @@
 # github-activity-fivetran
+
+A custom [Fivetran Connector SDK](https://fivetran.com/docs/connectors/connector-sdk) connector, written in Python, that syncs GitHub repo activity — repos, commits, pull requests, and issues — into a Databricks Unity Catalog destination.
+
+## Why this exists
+
+Every ingestion path in this portfolio so far (`weather-data-demo/ingestion`, the data generators in `databricks-lakehouse-demo` and `retail-dimensional-model`) is a hand-written Python script talking directly to a source and a destination. None of them demonstrate a **managed EL tool** — the piece of the modern data stack that most data teams don't build themselves.
+
+This repo is that piece. Rather than clicking through one of Fivetran's ~700 prebuilt connectors, it uses the **Connector SDK** to write a real one from scratch: pagination, retry/backoff, rate-limit handling, and incremental checkpointing, all unit tested. It's the EL half of a two-repo pipeline; the transform half lives in the sibling repo [`github-activity-dbt-databricks`](../github-activity-dbt-databricks), which builds staging/mart models on top of the raw tables this connector lands.
+
+```mermaid
+flowchart LR
+    GH[GitHub REST API] -->|Connector SDK: connector.py| FT[Fivetran]
+    FT -->|managed sync| DBX[(Databricks Unity Catalog<br/>main.github_activity_raw)]
+    DBX -.->|consumed by| DBT[github-activity-dbt-databricks]
+```
+
+## What it syncs
+
+| Table           | Grain                    | Notes                                                                 |
+|-----------------|---------------------------|------------------------------------------------------------------------|
+| `repos`         | one row per repo          | description, default branch, visibility, star count, topics           |
+| `commits`       | one row per commit SHA    | incremental via GitHub's own `since` filter on commit date             |
+| `pull_requests` | one row per PR number     | incremental client-side (see design notes) — includes cycle-time inputs |
+| `issues`        | one row per issue number  | excludes PRs, which GitHub's `/issues` endpoint also returns            |
+
+The repo list is configurable (`configuration.json`, `repos` key — a comma-separated string, since Fivetran configuration values must be flat strings). It defaults to a couple of well-known public repos so the connector runs out of the box; swapping in this portfolio's own repos once they're pushed to GitHub is a one-line config change.
+
+Fivetran automatically adds `_fivetran_synced` / `_fivetran_deleted` to every table it lands — `github-activity-dbt-databricks` uses `_fivetran_synced` as both its incremental-model watermark and its `dbt source freshness` field, so the two repos are linked by more than just a README cross-reference.
+
+## Quick start
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+cp configuration.json.example configuration.json   # fill in a GitHub PAT
+fivetran debug --configuration configuration.json    # runs the connector against a local simulated destination
+```
+
+`fivetran debug` (installed by `fivetran-connector-sdk`) loads `configuration.json` automatically, spins up the connector as a local gRPC server, and runs it through Fivetran's own Java-based tester against a local DuckDB-backed destination — no live Fivetran account needed, and no separate Java install either (the tester bundles its own JRE, downloaded once from `fivetran/fivetran_sdk_tools` releases on first run). This is the same thing CI does. Deploying for real is a separate, manual step:
+
+```bash
+fivetran deploy --api-key <FIVETRAN_API_KEY> --destination <destination-name> --connection github-activity
+```
+
+## Design notes
+
+**Why a custom connector instead of a prebuilt one.** Fivetran has no first-party GitHub connector aimed at this kind of activity analytics, but more importantly: configuring a prebuilt connector demonstrates clicking through a UI, while writing one demonstrates the actual engineering — pagination, backoff, checkpointing — that a data engineer is expected to reason about.
+
+**Why no separate `contributors` table.** A contributor is just the set of distinct authors across `commits`/`pull_requests`/`issues`. Materializing it here would be a redundant, un-testable copy of data already present in three other tables — it's built downstream instead, in `github-activity-dbt-databricks`'s `dim_contributor` model, where it belongs as a transform, not an extract.
+
+**Why `/pulls` incremental sync is client-side.** GitHub's `/repos/{o}/{r}/commits` and `/issues` endpoints both support a `since` query parameter, but `/pulls` doesn't. `github_client.py`'s `list_pull_requests` instead pages through results sorted by `updated` descending and stops as soon as a row's `updated_at` is no newer than the last checkpoint — the same outcome as a `since` filter, implemented by hand because the API doesn't offer one. This is exactly the kind of API-shape inconsistency real connectors have to work around, and it's covered by `tests/test_github_client.py`.
+
+**Why `requirements.txt` only lists `urllib3`.** Fivetran's production runtime already bundles `fivetran_connector_sdk` and `requests` — `fivetran debug` actively warns (SEVERE) if either is listed in `requirements.txt`, since a stale pinned copy could shadow the version Fivetran actually runs against. `urllib3` is imported directly in `github_client.py` (for the `Retry` adapter), so it does need to be declared. Everything only needed for local development — `pytest`, `ruff`, `responses`, `pipreqs` (see below), and the SDK/`requests` themselves for local runs — lives in `requirements-dev.txt` instead, the same split `weather-data-demo` already uses for its own dev-only tooling.
+
+**Why `pipreqs` has to be installed even though nothing imports it.** `fivetran debug` shells out to `pipreqs` to cross-check `requirements.txt` against the project's actual imports, and fails with a bare `FileNotFoundError` if it's missing from `PATH` — an easy-to-miss undocumented prerequisite, confirmed by actually running `fivetran debug` locally while building this repo (it also does not auto-load `configuration.json` merely from its presence — `--configuration configuration.json` must be passed explicitly, another behavior only surfaced by running it for real rather than reading docs).
+
+**Why `fivetran debug` counts as real CI, not just a lint pass.** Unlike deploying to a live Fivetran connection, `fivetran debug` runs the actual `schema()`/`update()` functions against a local DuckDB-backed simulated destination — no Fivetran account, destination, or configured repo secret needed. CI writes a throwaway `configuration.json` using GitHub Actions' own automatically-provided `secrets.GITHUB_TOKEN` (read-only, always present, no setup required) and runs `fivetran debug` against the real GitHub API — the same "hit the real external dependency in CI" pattern `weather-data-demo`'s `dbt-ci.yml` uses against the Open-Meteo API, but here it needs zero configured secrets to do it.
+
+## Testing
+
+```bash
+pytest -v          # all unit tests — mocked HTTP, no network, no token required
+ruff check .
+```
+
+(`pyproject.toml` sets `pythonpath = ["."]` for pytest — without it, plain `pytest` can't import root-level `connector`/`github_client` modules, though `python -m pytest` happens to work anyway since `-m` already prepends the cwd to `sys.path`. Confirmed both ways while building this.)
+
+`tests/test_github_client.py` covers pagination via the `Link` header, the retry policy configuration (3 attempts, exponential backoff, 5xx status codes), rate-limit wait-and-retry behavior, and the client-side incremental cutoff for pull requests — all against recorded fixture payloads in `tests/fixtures/`, not live API calls.
+
+## Related repos
+
+- [`github-activity-dbt-databricks`](../github-activity-dbt-databricks) — transforms the raw tables this connector lands into a dimensional model, with incremental models, an SCD snapshot, a dbt exposure, and dbt unit tests.
+- [`weather-data-demo`](../weather-data-demo) — this portfolio's other ingestion example, a hand-written script rather than a managed EL tool; a useful point of contrast.

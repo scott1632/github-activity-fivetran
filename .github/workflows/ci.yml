@@ -1,0 +1,52 @@
+name: CI
+
+# Two independent checks: lint+unit tests always run (mocked HTTP, no
+# network); `fivetran debug` is a real integration test against the live
+# GitHub API, using GitHub Actions' own automatically-provided
+# `secrets.GITHUB_TOKEN` -- no Fivetran account and no manually configured
+# secret required.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Unit tests
+        run: pytest -v
+
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Write ephemeral configuration.json
+        run: |
+          cat > configuration.json <<EOF
+          {"github_token": "${{ secrets.GITHUB_TOKEN }}", "repos": "dbt-labs/dbt-core"}
+          EOF
+
+      - name: Run fivetran debug against the real GitHub API
+        run: fivetran debug --configuration configuration.json
