@@ -67,7 +67,7 @@ Run once against `dbt-labs/dbt-core` and `databricks/databricks-sdk-py` (an earl
 `fivetran debug`'s sandbox never touches a real warehouse. To actually land data in Databricks:
 
 1. **Add a Databricks destination in Fivetran**: sign up at fivetran.com (free tier is enough), then add a destination with your workspace hostname, a SQL warehouse HTTP path, a personal access token, and catalog `main`.
-2. **Get a Fivetran API key**: from the dashboard's account/API settings, generate an API key + secret. Fivetran hands you back one **combined, already base64-encoded `{key}:{secret}` string** — that whole string is what `--api-key` expects. Copying just the raw key (without the secret folded in) produces a bare `Forbidden` on upload with no other hint of what's wrong, confirmed the hard way.
+2. **Get a Fivetran API key**: from the dashboard's account/API settings, generate an API key + secret. The page shows three separate values — **API Key**, **API Secret**, and **Base64-encoded API key** — and it's specifically the third one `--api-key` expects, not the raw key by itself and not something you manually combine. Using the plain API Key alone produces a bare `Forbidden` on upload with no other hint of what's wrong, confirmed the hard way.
 3. **Deploy this connector**, from this repo:
    ```bash
    export FIVETRAN_API_KEY=<the combined base64 string from the dashboard>
