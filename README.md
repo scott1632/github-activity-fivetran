@@ -88,7 +88,31 @@ Run once against `dbt-labs/dbt-core` and `databricks/databricks-sdk-py` (an earl
    ```
    Then query `main.github_activity_marts.fact_pull_requests` etc. in a Databricks SQL editor.
 
-(Steps 1-4 are documented from Fivetran's CLI/docs, not verified against a live Fivetran account while building this repo — `fivetran debug`'s local sandbox was verified end-to-end for real, `fivetran deploy` wasn't. If something here doesn't match what you see, trust the Fivetran dashboard over this README.)
+(Steps 1-4 are documented from Fivetran's CLI/docs. `fivetran debug`'s local sandbox was verified end-to-end for real; `fivetran deploy` was attempted for real too, and is currently blocked — see the known issue below. If something here doesn't match what you see, trust the Fivetran dashboard over this README.)
+
+### Known issue: `fivetran deploy` fails with `Forbidden`
+
+Running step 3 above against a real Fivetran account currently fails at the upload stage:
+
+```
+INFO Fivetran-Connector-SDK: Uploading your project...
+SEVERE Fivetran-Connector-SDK: Unable to upload the project, failed with error: Forbidden
+```
+
+This reproduced identically across three separate attempts, with three different fixes applied in between: switching the API key to its base64-combined form, generating a dedicated Connector SDK system key (`CONNECTOR: MANAGE` + `DESTINATION: READ`) from Fivetran's Connector-SDK-specific key page, and confirming the destination name matches exactly (case-sensitive) and that the account is an Account Administrator. None changed the outcome, and the failure happens during upload to Fivetran's own servers — before Fivetran ever reaches the Databricks destination — which rules out a Databricks-credential problem. A support ticket is filed with Fivetran; this section will be updated once it's resolved.
+
+**In the meantime**, `scripts/load_sandbox_to_databricks.py` loads the data already captured by `fivetran debug`'s local sandbox (`files/warehouse.db`) directly into `main.github_activity_raw` in Databricks, bypassing `fivetran deploy` entirely so `github-activity-dbt-databricks` can still be built and demoed against a live warehouse:
+
+```bash
+pip install -r requirements-dev.txt
+export DBT_DATABRICKS_HOST=<workspace-host>
+export DBT_DATABRICKS_HTTP_PATH=<sql-warehouse-http-path>
+export DBT_DATABRICKS_TOKEN=<personal-access-token>
+export DBT_DATABRICKS_CATALOG=main   # optional, defaults to main
+python scripts/load_sandbox_to_databricks.py
+```
+
+This is a one-off workaround, not a replacement for the real Fivetran → Databricks path — it exists purely to unblock the transform-layer demo while the deploy issue is open.
 
 **Why the default repos changed from `dbt-labs/dbt-core` to `octocat/Hello-World`/`octocat/Spoon-Knife`.** `dbt-core` proved the connector handles pagination and rate limits against a genuinely large, real-world repo (11k+ commits, 7k+ PRs), rather than a toy example, but that's the wrong tradeoff for a *default*: a first sync with no `since` cutoff has to walk that entire history before finishing, which took several minutes and burned a meaningful chunk of an hourly rate limit — surfaced when it looked indistinguishable from a hang while testing this repo for real. GitHub's own tiny demo repos finish in seconds and still exercise every code path; point `configuration.json`'s `repos` field at something like `dbt-labs/dbt-core` deliberately when you want to see the connector handle real volume.
 
