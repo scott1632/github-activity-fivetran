@@ -88,31 +88,13 @@ Run once against `dbt-labs/dbt-core` and `databricks/databricks-sdk-py` (an earl
    ```
    Then query `main.github_activity_marts.fact_pull_requests` etc. in a Databricks SQL editor.
 
-(Steps 1-4 are documented from Fivetran's CLI/docs. `fivetran debug`'s local sandbox was verified end-to-end for real; `fivetran deploy` was attempted for real too, and is currently blocked — see the known issue below. If something here doesn't match what you see, trust the Fivetran dashboard over this README.)
+(Steps 1-4 are documented from Fivetran's CLI/docs, and both `fivetran debug`'s local sandbox and `fivetran deploy` against a real account have been verified end-to-end for real. If something here doesn't match what you see, trust the Fivetran dashboard over this README.)
 
-### Known issue: `fivetran deploy` fails with `Forbidden`
+### Resolved issue: `fivetran deploy` failed with `Forbidden` on SDK 1.4.5
 
-Running step 3 above against a real Fivetran account currently fails at the upload stage:
+Deploying initially failed at the upload stage with a bare `SEVERE Fivetran-Connector-SDK: Unable to upload the project, failed with error: Forbidden` — reproduced identically across three attempts, surviving an API-key-format fix, a dedicated Connector SDK system key, and confirming both the destination name and Account Administrator role were correct. A Fivetran support ticket identified the root cause: **SDK version 1.4.5 was too old**. Upgrading to the latest (`fivetran-connector-sdk==2.10.4` at the time) resolved it immediately — `fivetran deploy` succeeded on the next attempt with no other changes.
 
-```
-INFO Fivetran-Connector-SDK: Uploading your project...
-SEVERE Fivetran-Connector-SDK: Unable to upload the project, failed with error: Forbidden
-```
-
-This reproduced identically across three separate attempts, with three different fixes applied in between: switching the API key to its base64-combined form, generating a dedicated Connector SDK system key (`CONNECTOR: MANAGE` + `DESTINATION: READ`) from Fivetran's Connector-SDK-specific key page, and confirming the destination name matches exactly (case-sensitive) and that the account is an Account Administrator. None changed the outcome, and the failure happens during upload to Fivetran's own servers — before Fivetran ever reaches the Databricks destination — which rules out a Databricks-credential problem. A support ticket is filed with Fivetran; this section will be updated once it's resolved.
-
-**In the meantime**, `scripts/load_sandbox_to_databricks.py` loads the data already captured by `fivetran debug`'s local sandbox (`files/warehouse.db`) directly into `main.github_activity_raw` in Databricks, bypassing `fivetran deploy` entirely so `github-activity-dbt-databricks` can still be built and demoed against a live warehouse:
-
-```bash
-pip install -r requirements-dev.txt
-export DBT_DATABRICKS_HOST=<workspace-host>
-export DBT_DATABRICKS_HTTP_PATH=<sql-warehouse-http-path>
-export DBT_DATABRICKS_TOKEN=<personal-access-token>
-export DBT_DATABRICKS_CATALOG=main   # optional, defaults to main
-python scripts/load_sandbox_to_databricks.py
-```
-
-This is a one-off workaround, not a replacement for the real Fivetran → Databricks path — it exists purely to unblock the transform-layer demo while the deploy issue is open.
+`scripts/load_sandbox_to_databricks.py` still exists in this repo as the fallback that unblocked the transform-layer demo while this was being diagnosed — it loads `fivetran debug`'s local sandbox data (`files/warehouse.db`) straight into `main.github_activity_raw`, bypassing `fivetran deploy` entirely. It's no longer necessary now that deploy works, but is kept around and documented (`pip install -r requirements-dev.txt`, then `python scripts/load_sandbox_to_databricks.py` with the same `DBT_DATABRICKS_*` env vars as the dbt repo) as a quick way to reload sandbox data without waiting on a real sync.
 
 **Why the default repos changed from `dbt-labs/dbt-core` to `octocat/Hello-World`/`octocat/Spoon-Knife`.** `dbt-core` proved the connector handles pagination and rate limits against a genuinely large, real-world repo (11k+ commits, 7k+ PRs), rather than a toy example, but that's the wrong tradeoff for a *default*: a first sync with no `since` cutoff has to walk that entire history before finishing, which took several minutes and burned a meaningful chunk of an hourly rate limit — surfaced when it looked indistinguishable from a hang while testing this repo for real. GitHub's own tiny demo repos finish in seconds and still exercise every code path; point `configuration.json`'s `repos` field at something like `dbt-labs/dbt-core` deliberately when you want to see the connector handle real volume.
 
@@ -127,6 +109,8 @@ This is a one-off workaround, not a replacement for the real Fivetran → Databr
 **Why `requirements.txt` only lists `urllib3`.** Fivetran's production runtime already bundles `fivetran_connector_sdk` and `requests` — `fivetran debug` actively warns (SEVERE) if either is listed in `requirements.txt`, since a stale pinned copy could shadow the version Fivetran actually runs against. `urllib3` is imported directly in `github_client.py` (for the `Retry` adapter), so it does need to be declared. Everything only needed for local development — `pytest`, `ruff`, `responses`, `pipreqs` (see below), and the SDK/`requests` themselves for local runs — lives in `requirements-dev.txt` instead, the same split `weather-data-demo` already uses for its own dev-only tooling.
 
 **Why `pipreqs` has to be installed even though nothing imports it.** `fivetran debug` shells out to `pipreqs` to cross-check `requirements.txt` against the project's actual imports, and fails with a bare `FileNotFoundError` if it's missing from `PATH` — an easy-to-miss undocumented prerequisite, confirmed by actually running `fivetran debug` locally while building this repo (it also does not auto-load `configuration.json` merely from its presence — `--configuration configuration.json` must be passed explicitly, another behavior only surfaced by running it for real rather than reading docs).
+
+**Why `fivetran deploy`'s "missing dependency" prompt gets declined.** `fivetran deploy` (SDK 2.x) scans every `.py` file it packages — not just `connector.py`/`github_client.py` — and, on this repo, flags `duckdb`, `databricks-sql-connector`, `pytest`, and `responses` as undeclared, because `tests/` and `scripts/load_sandbox_to_databricks.py` get swept into the same package. None of those are actual connector runtime dependencies (`schema()`/`update()` never import them), so the prompt is declined rather than added to `pyproject.toml`. Worth noting the scanner isn't perfectly reliable either: it identified `databricks-sql-connector`'s `databricks.sql` import as the unrelated PyPI package literally named `databricks`, which would install the wrong thing if it were ever accepted.
 
 **Why `fivetran debug` counts as real CI, not just a lint pass.** Unlike deploying to a live Fivetran connection, `fivetran debug` runs the actual `schema()`/`update()` functions against a local DuckDB-backed simulated destination — no Fivetran account, destination, or configured repo secret needed. CI writes a throwaway `configuration.json` using GitHub Actions' own automatically-provided `secrets.GITHUB_TOKEN` (read-only, always present, no setup required) and runs `fivetran debug` against the real GitHub API — the same "hit the real external dependency in CI" pattern `weather-data-demo`'s `dbt-ci.yml` uses against the Open-Meteo API, but here it needs zero configured secrets to do it.
 
